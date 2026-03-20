@@ -1,0 +1,132 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { getFreights } from '@/lib/api/freights.api'
+import type { Freight } from '@/types/freight'
+import FreightFilters, {
+  type FreightFiltersValue,
+} from '@/components/freights/freight-filters'
+import FreightTable from '@/components/freights/freight-table'
+import HomePromoBanner from '@/components/freights/home-promo-banner'
+
+function normalizeDate(value?: string | Date | null) {
+  if (!value) return ''
+  const date = typeof value === 'string' ? new Date(value) : value
+  if (Number.isNaN(date.getTime())) return ''
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+export default function HomePage() {
+  const router = useRouter()
+
+  const [freights, setFreights] = useState<Freight[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [filters, setFilters] = useState<FreightFiltersValue>({
+    mode: 'freight',
+    originCity: '',
+    destinationCity: '',
+    bodyType: '',
+    weight: '',
+    loadDate: '',
+    query: '',
+  })
+
+  useEffect(() => {
+    const loadFreights = async () => {
+      try {
+        setLoading(true)
+        setError('')
+        const data = await getFreights()
+        setFreights(Array.isArray(data) ? data : [])
+      } catch (err) {
+        console.error(err)
+        setError('Не удалось загрузить список грузов.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    loadFreights()
+  }, [])
+
+  useEffect(() => {
+    if (filters.mode === 'transport') {
+      router.push('/vehicles')
+    }
+  }, [filters.mode, router])
+
+  const filteredFreights = useMemo(() => {
+    return freights.filter((freight) => {
+      const origin = (freight.originCity || '').toLowerCase()
+      const destination = (freight.destinationCity || '').toLowerCase()
+      const bodyType = (freight.bodyType || '').toLowerCase()
+      const title = (freight.title || '').toLowerCase()
+      const note = (freight.note || '').toLowerCase()
+      const queryText = `${title} ${note} ${origin} ${destination} ${bodyType}`
+
+      const originMatch =
+        !filters.originCity || origin.includes(filters.originCity.toLowerCase())
+
+      const destinationMatch =
+        !filters.destinationCity ||
+        destination.includes(filters.destinationCity.toLowerCase())
+
+      const bodyTypeMatch =
+        !filters.bodyType || bodyType.includes(filters.bodyType.toLowerCase())
+
+      const queryMatch =
+        !filters.query || queryText.includes(filters.query.toLowerCase())
+
+      const weightMatch =
+        !filters.weight ||
+        String(freight.weight ?? '').includes(filters.weight.trim())
+
+      const dateMatch =
+        !filters.loadDate ||
+        normalizeDate(freight.loadDate) === filters.loadDate
+
+      return (
+        originMatch &&
+        destinationMatch &&
+        bodyTypeMatch &&
+        queryMatch &&
+        weightMatch &&
+        dateMatch
+      )
+    })
+  }, [freights, filters])
+
+  return (
+    <main className="min-h-screen bg-slate-50">
+      <section className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+          <HomePromoBanner />
+
+          <div className="px-4 py-4 sm:px-6">
+            <FreightFilters value={filters} onChange={setFilters} />
+          </div>
+
+          <div className="px-4 pb-4 sm:px-6 sm:pb-6">
+            <div className="mb-4 text-sm text-slate-600">
+              Найдено грузов:{' '}
+              <span className="font-semibold text-slate-900">
+                {filteredFreights.length}
+              </span>
+            </div>
+
+            <FreightTable
+              freights={filteredFreights}
+              loading={loading}
+              error={error}
+            />
+          </div>
+        </div>
+      </section>
+    </main>
+  )
+}
