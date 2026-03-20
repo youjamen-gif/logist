@@ -1,0 +1,119 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  driver
+  shipper
+  dispatcher
+  admin
+}
+
+enum UserStatus {
+  active
+  blocked
+  pending
+}
+enum FreightStatus {
+  open
+  assigned
+  completed
+}
+enum NotificationType {
+  new_bid
+  bid_accepted
+}
+
+model User {
+  id            String     @id @default(uuid())
+  email         String     @unique
+  passwordHash  String
+  refreshTokenHash String?
+  role          UserRole
+  name          String
+  phone         String?
+  status        UserStatus @default(active)
+  rating        Float      @default(0)
+  reviewsCount  Int        @default(0)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  vehicles      Vehicle[]
+  freights      Freight[]
+  bids          Bid[]
+  notifications Notification[]
+
+  @@map("users")
+}
+model Vehicle {
+  id            String   @id @default(uuid())
+  driverUserId  String
+  plateNumber   String
+  truckType     String
+  capacity      Float
+  createdAt     DateTime @default(now())
+
+  driver User @relation(fields: [driverUserId], references: [id])
+
+  @@map("vehicles")
+}
+model Freight {
+  id               String   @id @default(uuid())
+  shipperUserId    String
+  title            String
+  originCity       String
+  destinationCity  String
+  bodyType         String
+  weight           Float
+  price            Float?
+  paymentType      String
+  loadDate         DateTime
+  note             String?
+  status           FreightStatus @default(open)
+  acceptedBidId    String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  shipper User @relation(fields: [shipperUserId], references: [id])
+  bids             Bid[]
+
+  @@map("freights")
+}
+model Bid {
+  id            String   @id @default(uuid())
+  freightId     String
+  driverUserId  String
+  amount        Float
+  note          String?
+  createdAt     DateTime @default(now())
+
+  freight Freight @relation(fields: [freightId], references: [id])
+  driver  User    @relation(fields: [driverUserId], references: [id])
+
+  @@map("bids")
+}
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  type      NotificationType
+  title     String
+  message   String
+  freightId String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("notifications")
+}
